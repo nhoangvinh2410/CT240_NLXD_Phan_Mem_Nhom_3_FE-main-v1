@@ -78,7 +78,20 @@
             Không tìm thấy thông tin công việc.
         </v-alert>
 
+        <!-- Nút bấm mở Modal chỉnh sửa -->
+        <v-btn color="primary" @click="openEditModal(task.id)">
+        Chỉnh sửa công việc
+        </v-btn>
+
     </v-container>
+    
+    <!-- 2. Nhúng Component Modal vào cuối Template -->
+    <TaskEditModal
+    v-model="isEditModalOpen"
+    :task-id="selectedTaskId"
+    @updated="handleTaskUpdated"
+    />
+    
 </template>
 
 <script setup>
@@ -90,15 +103,32 @@ import { useUserStore } from '@/stores/user'
 import { useAuthStore } from '@/stores/auth'
 import Swal from 'sweetalert2'
 import CommentSection from '@/components/CommentSection.vue'
+import { ref } from 'vue';
+import TaskEditModal from '@/components/TaskEditModal.vue';
 
 const route = useRoute()
 const taskStore = useTaskStore()
 const projectStore = useProjectStore()
 const userStore = useUserStore()
 const authStore = useAuthStore()
+const isEditModalOpen = ref(false);
+const selectedTaskId = ref('');
+
 
 const task = computed(() => taskStore.currentTask)
 const loading = computed(() => taskStore.loading)
+
+// Hàm kích hoạt mở Modal chỉnh sửa
+const openEditModal = (id) => {
+  selectedTaskId.value = id;
+  isEditModalOpen.value = true;
+};
+
+// Hàm xử lý sau khi Modal lưu thành công
+const handleTaskUpdated = () => {
+  // Nạp lại danh sách hoặc thông tin chi tiết task
+  loadTaskData(); 
+};
 
 const canChangeStatus = computed(() => {
     // Admin chỉ có quyền xem
