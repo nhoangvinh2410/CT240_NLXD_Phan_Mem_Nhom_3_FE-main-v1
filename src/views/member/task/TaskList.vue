@@ -50,11 +50,15 @@
                 <v-icon size="small" @click="goDetail(item)">mdi-eye</v-icon>
             </template>
         </v-data-table>
+
+        <div class="d-flex flex-wrap align-center justify-space-between mt-4 ga-3">
+            <span class="text-caption text-medium-emphasis">Tổng {{ taskStore.totalElements }} công việc</span>
+        </div>
     </v-container>
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTaskStore } from '@/stores/task'
 import { useProjectStore } from '@/stores/project'
@@ -91,13 +95,21 @@ const getTaskPriorityVN = (priority) => {
 
 const loading = computed(() => taskStore.loading)
 
-// Lọc công việc theo ID người dùng hiện tại
-const myTasks = computed(() => {
-    const userId = authStore.user?.id
-    if (!userId) return []
-    // Lấy từ danh sách tất cả task của hệ thống, sau đó lọc ra những task được giao cho mình
-    return taskStore.tasks.filter(t => t.assigneeId === userId)
-})
+// Backend đã giới hạn dữ liệu Member theo assigneeId trước khi phân trang.
+const myTasks = computed(() => taskStore.tasks)
+const currentPage = ref(1) // Vuetify dùng số trang bắt đầu từ 1; API bắt đầu từ 0.
+const pageSize = ref(20)
+
+const loadPage = async (page = currentPage.value) => {
+    currentPage.value = page
+    await taskStore.fetchPage(page - 1, pageSize.value)
+}
+
+const changePageSize = async (size) => {
+    pageSize.value = size
+    currentPage.value = 1
+    await loadPage(1)
+}
 
 const projects = computed(() => projectStore.projects)
 
@@ -150,9 +162,7 @@ const handleUpdateStatus = async (item, newStatus) => {
 }
 
 onMounted(() => {
-    // Lấy tất cả task và project của hệ thống để đảm bảo có đủ dữ liệu
-    // để lọc ra task của mình và hiển thị đúng tên dự án.
-    taskStore.fetchAll()
+    loadPage(1)
     projectStore.fetchAll()
 })
 </script>

@@ -6,6 +6,10 @@ export const useTaskStore = defineStore('task', {
         tasks: [],
         currentTask: null,
         loading: false,
+        page: 0,
+        size: 20,
+        totalPages: 0,
+        totalElements: 0,
     }),
 
     actions: {
@@ -16,6 +20,23 @@ export const useTaskStore = defineStore('task', {
                 this.tasks = res.data
             } catch (error) {
                 console.error('Lỗi khi tải danh sách công việc:', error)
+            } finally {
+                this.loading = false
+            }
+        },
+        async fetchPage(page = 0, size = 20, projectId = undefined, status = undefined) {
+            this.loading = true
+            try {
+                const res = await taskApi.getPage(page, size, projectId, status)
+                this.tasks = res.data.content || []
+                this.page = res.data.number ?? page
+                this.size = res.data.size ?? size
+                this.totalPages = res.data.totalPages ?? 0
+                this.totalElements = res.data.totalElements ?? 0
+                return res.data
+            } catch (error) {
+                console.error('Lỗi khi tải danh sách công việc phân trang:', error)
+                throw error
             } finally {
                 this.loading = false
             }
