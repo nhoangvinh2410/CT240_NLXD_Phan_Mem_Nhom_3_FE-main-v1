@@ -13,35 +13,45 @@
                     </div>
 
                     <v-card-text class="mt-4">
+                        <v-alert
+                            v-if="authWarning"
+                            type="warning"
+                            variant="tonal"
+                            density="compact"
+                            class="mb-4"
+                        >
+                            {{ authWarning }}
+                        </v-alert>
+
                         <v-form @submit.prevent="handleLogin" ref="formRef">
-                            <v-text-field 
-                                v-model="form.username" 
-                                label="Tên đăng nhập" 
+                            <v-text-field
+                                v-model="form.username"
+                                label="Tên đăng nhập"
                                 variant="outlined"
                                 density="comfortable"
-                                prepend-inner-icon="mdi-account" 
+                                prepend-inner-icon="mdi-account"
                                 color="primary"
                                 class="mb-2"
                                 :rules="[v => !!v || 'Vui lòng nhập tài khoản']"
                             />
-                            
-                            <v-text-field 
-                                v-model="form.password" 
-                                label="Mật khẩu" 
-                                type="password" 
+
+                            <v-text-field
+                                v-model="form.password"
+                                label="Mật khẩu"
+                                type="password"
                                 variant="outlined"
                                 density="comfortable"
-                                prepend-inner-icon="mdi-lock" 
+                                prepend-inner-icon="mdi-lock"
                                 color="primary"
                                 :rules="[v => !!v || 'Vui lòng nhập mật khẩu']"
                             />
 
-                            <v-btn 
-                                type="submit" 
-                                color="primary" 
-                                block 
-                                size="large" 
-                                class="mt-4 text-none font-weight-bold gradient-btn rounded-lg" 
+                            <v-btn
+                                type="submit"
+                                color="primary"
+                                block
+                                size="large"
+                                class="mt-4 text-none font-weight-bold gradient-btn rounded-lg"
                                 :loading="loading"
                                 elevation="3"
                             >
@@ -63,16 +73,30 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
 const loading = ref(false)
 const formRef = ref(null)
+const authWarning = ref('')
 
 const form = ref({
     username: '',
     password: ''
+})
+
+onMounted(() => {
+    const warning = sessionStorage.getItem('auth_warning')
+    if (warning) {
+        authWarning.value = warning
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('auth_user')
+        authStore.token = null
+        authStore.user = null
+        authStore.isAuthenticated = false
+    }
+    sessionStorage.removeItem('auth_warning')
 })
 
 const handleLogin = async () => {
@@ -94,7 +118,7 @@ const handleLogin = async () => {
 
 <style scoped>
 .login-background {
-    background: linear-gradient(135deg, rgba(25, 118, 210, 0.1) 0%, rgba(66, 165, 245, 0.1) 100%), 
+    background: linear-gradient(135deg, rgba(25, 118, 210, 0.1) 0%, rgba(66, 165, 245, 0.1) 100%),
                 url('https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=2070&auto=format&fit=crop') no-repeat center center;
     background-size: cover;
 }
