@@ -23,6 +23,22 @@
                             {{ authWarning }}
                         </v-alert>
 
+                        <v-alert
+                            v-if="loginAlert"
+                            :type="loginAlert.type"
+                            variant="tonal"
+                            class="mb-4"
+                        >
+                            <div>{{ loginAlert.message }}</div>
+                            <div v-if="loginAlert.remainingAttempts !== null" class="mt-1">
+                                Số lần thử còn lại: {{ loginAlert.remainingAttempts }}
+                            </div>
+                            <div v-if="loginAlert.type === 'error' && loginAlert.remainingMinutes !== null" class="mt-1">
+                                Thời gian chờ còn lại: {{ loginAlert.remainingMinutes }} phút
+                                {{ loginAlert.remainingSeconds }} giây
+                            </div>
+                        </v-alert>
+
                         <v-form @submit.prevent="handleLogin" ref="formRef">
                             <v-text-field
                                 v-model="form.username"
@@ -73,13 +89,15 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
 const loading = ref(false)
 const formRef = ref(null)
 const authWarning = ref('')
+const loginAlert = ref(null)
+let lockCountdown = null
 
 const form = ref({
     username: '',
@@ -99,17 +117,66 @@ onMounted(() => {
     sessionStorage.removeItem('auth_warning')
 })
 
+onBeforeUnmount(() => {
+    clearInterval(lockCountdown)
+})
+
+const startLockCountdown = () => {
+    clearInterval(lockCountdown)
+    lockCountdown = setInterval(() => {
+        const totalSeconds = loginAlert.value.remainingMinutes * 60 + loginAlert.value.remainingSeconds
+        if (totalSeconds <= 1) {
+            loginAlert.value.remainingMinutes = 0
+            loginAlert.value.remainingSeconds = 0
+            clearInterval(lockCountdown)
+            return
+        }
+
+        const remaining = totalSeconds - 1
+        loginAlert.value.remainingMinutes = Math.floor(remaining / 60)
+        loginAlert.value.remainingSeconds = remaining % 60
+    }, 1000)
+}
+
 const handleLogin = async () => {
     const { valid } = await formRef.value.validate()
     if (!valid) return
 
     loading.value = true
+    loginAlert.value = null
+    clearInterval(lockCountdown)
     try {
         await authStore.login(form.value)
         // KHÔNG push('/dashboard') nữa - authStore.login() sẽ tự redirect theo role
     } catch (err) {
         console.error('Login failed:', err)
-        alert('Đăng nhập thất bại! Vui lòng kiểm tra lại tên đăng nhập/mật khẩu.')
+        const data = err.response?.data || {}
+        if (err.response?.status === 423) {
+            loginAlert.value = {
+                type: 'error',
+                message: data.message || 'Tài khoản đã bị tạm khóa 15 phút.',
+                remainingAttempts: null,
+                remainingMinutes: Number(data.remainingMinutes) || 0,
+                remainingSeconds: Number(data.remainingSeconds) || 0
+            }
+            startLockCountdown()
+        } else if (err.response?.status === 401 && Number.isInteger(data.remainingAttempts)) {
+            loginAlert.value = {
+                type: 'warning',
+                message: data.message || 'Sai tên đăng nhập hoặc mật khẩu.',
+                remainingAttempts: data.remainingAttempts,
+                remainingMinutes: null,
+                remainingSeconds: null
+            }
+        } else {
+            loginAlert.value = {
+                type: 'error',
+                message: data.message || 'Đăng nhập thất bại. Vui lòng thử lại.',
+                remainingAttempts: null,
+                remainingMinutes: null,
+                remainingSeconds: null
+            }
+        }
     } finally {
         loading.value = false
     }
