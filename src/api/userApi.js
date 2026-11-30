@@ -9,6 +9,8 @@ export const getProfile = () => api.get('/users/me')
 export const updateProfile = (data) => api.put('/users/me', data)
 
 export const getAllUsers = () => api.get('/users')
+export const getUsersPage = (page = 0, size = 10, keyword = '', role, sortBy, sortOrder) =>
+    api.get('/users/page', { params: { page, size, keyword, role, sortBy, sortOrder } })
 
 export const searchUsers = (keyword) => api.get('/users/search', { params: { keyword } })
 
@@ -24,6 +26,7 @@ export const userApi = {
     getProfile,
     updateProfile,
     getAllUsers,
+    getUsersPage,
     getAll: getAllUsers,
     search: searchUsers,
     createUser,

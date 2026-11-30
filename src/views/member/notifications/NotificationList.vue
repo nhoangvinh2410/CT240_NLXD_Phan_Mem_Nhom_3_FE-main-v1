@@ -50,7 +50,7 @@
         <div class="d-flex align-center ga-3">
           <v-select
             v-model="pageSize"
-            :items="[10, 20, 50]"
+            :items="[10, 25, 50, 100]"
             label="Số dòng/trang"
             density="compact"
             variant="outlined"
@@ -95,7 +95,7 @@ const getUserId = () => {
 const userId = getUserId();
 
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(10)
 
 const loadPage = async (page = currentPage.value) => {
   currentPage.value = page

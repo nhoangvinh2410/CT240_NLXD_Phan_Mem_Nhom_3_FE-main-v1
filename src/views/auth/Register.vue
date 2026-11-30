@@ -111,7 +111,12 @@ const handleRegister = async () => {
 
     loading.value = true
     try {
-        await authStore.register(form.value)
+        await authStore.register({
+            username: form.value.username,
+            email: form.value.email,
+            password: form.value.password,
+            fullName: form.value.fullName
+        })
     } catch (err) {
         console.error('Register failed:', err)
         alert('Đăng ký thất bại!')

@@ -26,11 +26,15 @@
 
         <!-- Bảng dữ liệu (đã xóa cột Tên đăng nhập) -->
         <v-card elevation="2" class="rounded-lg overflow-hidden">
-            <v-data-table :headers="headers" :items="filteredUsers" :loading="loading"
+            <v-data-table-server :headers="headers" :items="users" :loading="loading"
                 loading-text="Đang tải danh sách người dùng..." no-data-text="Không tìm thấy người dùng nào"
-                :items-per-page="10"
-                :footer-props="{ itemsPerPageOptions: [5, 10, 20, 50, -1], itemsPerPageText: 'Hiển thị:' }"
-                class="elevation-0">
+                :items-length="totalElements"
+                v-model:page="currentPage"
+                v-model:items-per-page="pageSize"
+                :items-per-page-options="[10, 25, 50, 100]"
+                items-per-page-text="Hiển thị:"
+                class="elevation-0"
+                @update:options="handleTableOptions">
                 <template v-slot:item.fullName="{ item }">
                     <div class="d-flex align-center">
                         <v-avatar size="36" class="mr-3">
@@ -57,8 +61,8 @@
                 </template>
 
                 <template v-slot:item.active="{ item }">
-                    <v-chip :color="item.active ? 'success' : 'error'" size="small" label>
-                        {{ item.active ? 'Hoạt động' : 'Đã khóa' }}
+                    <v-chip :color="isUserActive(item) ? 'success' : 'error'" size="small" label>
+                        {{ isUserActive(item) ? 'Hoạt động' : 'Đã khóa' }}
                     </v-chip>
                 </template>
 
@@ -73,7 +77,7 @@
                         <v-icon size="small">mdi-delete</v-icon>
                     </v-btn>
                 </template>
-            </v-data-table>
+            </v-data-table-server>
         </v-card>
 
         <!-- Dialog Thêm / Sửa -->
@@ -137,7 +141,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { userApi } from '@/api/userApi'
@@ -151,10 +155,13 @@ if (authStore.user?.role !== 'ADMIN') {
 
 // ==================== DATA ====================
 const users = ref([])
-const filteredUsers = ref([])
 const searchQuery = ref('')
 const selectedRole = ref('Tất cả vai trò')
 const loading = ref(false)
+const currentPage = ref(1)
+const pageSize = ref(10)
+const totalElements = ref(0)
+const sortBy = ref([])
 const dialog = ref(false)
 const deleteDialog = ref(false)
 const dialogMode = ref('add')
@@ -193,12 +200,29 @@ const roleFilterItems = ['Tất cả vai trò', 'Quản trị viên', 'Quản l�
 const roleSelectItems = ['Quản trị viên', 'Quản lý', 'Thành viên']
 
 // ==================== FUNCTIONS ====================
-const fetchUsers = async () => {
+const fetchUsers = async (page = currentPage.value, size = pageSize.value, sort = sortBy.value) => {
     loading.value = true
     try {
-        const res = await userApi.getAllUsers()
-        users.value = res.data || []
-        filteredUsers.value = [...users.value]
+        const roleMap = { 'Quản trị viên': 'ADMIN', 'Quản lý': 'MANAGER', 'Thành viên': 'MEMBER' }
+        const role = roleMap[selectedRole.value]
+        const activeSort = sort?.[0]
+        const res = await userApi.getUsersPage(
+            page - 1,
+            size,
+            searchQuery.value.trim(),
+            role,
+            activeSort?.key,
+            activeSort?.order
+        )
+        const totalPages = res.data.totalPages ?? 0
+        if (totalPages > 0 && page > totalPages) {
+            return await fetchUsers(totalPages, size)
+        }
+
+        users.value = res.data.content || []
+        totalElements.value = res.data.totalElements ?? 0
+        currentPage.value = totalPages > 0 ? (res.data.number ?? page - 1) + 1 : 1
+        pageSize.value = res.data.size ?? size
     } catch (err) {
         console.error('Lỗi tải danh sách user:', err)
     } finally {
@@ -207,20 +231,13 @@ const fetchUsers = async () => {
 }
 
 const filterUsers = () => {
-    let temp = [...users.value]
-    if (searchQuery.value.trim()) {
-        const q = searchQuery.value.toLowerCase().trim()
-        temp = temp.filter(u =>
-        ((u.fullName || '').toLowerCase().includes(q) ||
-            (u.username || '').toLowerCase().includes(q) ||
-            (u.email || '').toLowerCase().includes(q))
-        )
-    }
-    if (selectedRole.value !== 'Tất cả vai trò') {
-        const map = { 'Quản trị viên': 'ADMIN', 'Quản lý': 'MANAGER', 'Thành viên': 'MEMBER' }
-        temp = temp.filter(u => u.role === map[selectedRole.value])
-    }
-    filteredUsers.value = temp
+    currentPage.value = 1
+    return fetchUsers(1, pageSize.value)
+}
+
+const handleTableOptions = ({ page, itemsPerPage, sortBy: optionsSort }) => {
+    sortBy.value = optionsSort || []
+    return fetchUsers(page, itemsPerPage, optionsSort)
 }
 
 const openAddUserDialog = () => {
@@ -238,7 +255,7 @@ const openEditUserDialog = (user) => {
         fullName: user.fullName || '',
         password: '',
         role: getRoleDisplay(user.role),
-        active: user.active
+        active: isUserActive(user)
     }
     dialog.value = true
 }
@@ -266,13 +283,12 @@ const saveUser = async () => {
         } else {
             await userApi.updateUser(form.value.id, {
                 fullName: form.value.fullName,
+                role: roleMap[form.value.role],
                 active: form.value.active
             })
-            await userApi.updateRole(form.value.id, roleMap[form.value.role])
         }
 
-        await fetchUsers()
-        filterUsers()
+        await fetchUsers(currentPage.value, pageSize.value)
         closeDialog()
     } catch (err) {
         console.error('Lỗi lưu user:', err)
@@ -292,8 +308,7 @@ const deleteUserConfirm = async () => {
     deleting.value = true
     try {
         await userApi.deleteUser(userToDelete.value.id)
-        await fetchUsers()
-        filterUsers()
+        await fetchUsers(currentPage.value, pageSize.value)
         deleteDialog.value = false
     } catch (err) {
         console.error('Lỗi xóa user:', err)
@@ -305,10 +320,8 @@ const deleteUserConfirm = async () => {
 const getRoleColor = (role) => role === 'ADMIN' ? 'error' : role === 'MANAGER' ? 'warning' : 'success'
 const getRoleDisplay = (role) => role === 'ADMIN' ? 'Quản trị viên' : role === 'MANAGER' ? 'Quản lý' : 'Thành viên'
 const getInitials = (name) => name ? name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'U'
+const isUserActive = (user) => user.active ?? user.isActive ?? false
 
-onMounted(() => {
-    fetchUsers()
-})
 </script>
 
 <style scoped>

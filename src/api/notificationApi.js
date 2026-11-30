@@ -5,7 +5,7 @@ export const notificationApi = {
     getAll: (userId) =>
         api.get('/notifications', { params: { userId } }),
 
-    getPage: (userId, page = 0, size = 20, unreadOnly = false) =>
+    getPage: (userId, page = 0, size = 10, unreadOnly = false) =>
         api.get('/notifications/page', { params: { userId, page, size, unreadOnly } }),
 
     markAsRead: (id, userId) =>

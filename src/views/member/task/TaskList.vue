@@ -2,12 +2,16 @@
     <v-container>
         <h2 class="mb-4">Công việc được giao</h2>
 
-        <v-data-table
+        <v-data-table-server
             :headers="headers"
             :items="myTasks"
+            :items-length="taskStore.totalElements"
+            v-model:page="currentPage"
+            v-model:items-per-page="pageSize"
             :loading="loading"
             class="elevation-1"
             no-data-text="Bạn chưa được giao công việc nào"
+            @update:options="handleTableOptions"
         >
             <template v-slot:item.title="{ item }">
                 {{ item.title }}
@@ -49,7 +53,7 @@
             <template v-slot:item.actions="{ item }">
                 <v-icon size="small" @click="goDetail(item)">mdi-eye</v-icon>
             </template>
-        </v-data-table>
+        </v-data-table-server>
 
         <div class="d-flex flex-wrap align-center justify-space-between mt-4 ga-3">
             <span class="text-caption text-medium-emphasis">Tổng {{ taskStore.totalElements }} công việc</span>
@@ -98,17 +102,26 @@ const loading = computed(() => taskStore.loading)
 // Backend đã giới hạn dữ liệu Member theo assigneeId trước khi phân trang.
 const myTasks = computed(() => taskStore.tasks)
 const currentPage = ref(1) // Vuetify dùng số trang bắt đầu từ 1; API bắt đầu từ 0.
-const pageSize = ref(20)
+const pageSize = ref(10)
+const sortBy = ref([])
 
 const loadPage = async (page = currentPage.value) => {
     currentPage.value = page
-    await taskStore.fetchPage(page - 1, pageSize.value)
+    await taskStore.fetchPage(
+        page - 1,
+        pageSize.value,
+        undefined,
+        undefined,
+        sortBy.value[0]?.key,
+        sortBy.value[0]?.order
+    )
 }
 
-const changePageSize = async (size) => {
-    pageSize.value = size
-    currentPage.value = 1
-    await loadPage(1)
+const handleTableOptions = async ({ page, itemsPerPage, sortBy: optionsSort }) => {
+    currentPage.value = page
+    pageSize.value = itemsPerPage
+    sortBy.value = optionsSort || []
+    await loadPage(page)
 }
 
 const projects = computed(() => projectStore.projects)
@@ -162,7 +175,6 @@ const handleUpdateStatus = async (item, newStatus) => {
 }
 
 onMounted(() => {
-    loadPage(1)
     projectStore.fetchAll()
 })
 </script>

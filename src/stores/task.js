@@ -7,7 +7,7 @@ export const useTaskStore = defineStore('task', {
         currentTask: null,
         loading: false,
         page: 0,
-        size: 20,
+        size: 10,
         totalPages: 0,
         totalElements: 0,
     }),
@@ -24,10 +24,10 @@ export const useTaskStore = defineStore('task', {
                 this.loading = false
             }
         },
-        async fetchPage(page = 0, size = 20, projectId = undefined, status = undefined) {
+        async fetchPage(page = 0, size = 10, projectId = undefined, status = undefined, sortBy = undefined, sortOrder = undefined) {
             this.loading = true
             try {
-                const res = await taskApi.getPage(page, size, projectId, status)
+                const res = await taskApi.getPage(page, size, projectId, status, sortBy, sortOrder)
                 this.tasks = res.data.content || []
                 this.page = res.data.number ?? page
                 this.size = res.data.size ?? size
@@ -60,15 +60,15 @@ export const useTaskStore = defineStore('task', {
         async update(id, data) {
             const res = await taskApi.update(id, data)
             const index = this.tasks.findIndex((t) => t.id === id)
-            if (index !== -1) this.tasks[index] = res.data
-            if (this.currentTask?.id === id) this.currentTask = res.data
+            if (index !== -1) this.tasks[index] = { ...this.tasks[index], ...res.data, status: data.status }
+            if (this.currentTask?.id === id) this.currentTask = { ...this.currentTask, ...res.data, status: data.status }
             return res.data
         },
         async updateStatus(id, status, cancelReason) {
             const res = await taskApi.updateStatus(id, status, cancelReason)
             const index = this.tasks.findIndex((t) => t.id === id)
-            if (index !== -1) this.tasks[index] = res.data
-            if (this.currentTask?.id === id) this.currentTask = res.data
+            if (index !== -1) this.tasks[index] = { ...this.tasks[index], ...res.data, status }
+            if (this.currentTask?.id === id) this.currentTask = { ...this.currentTask, ...res.data, status }
             return res.data
         },
         async assign(id, assigneeId) {

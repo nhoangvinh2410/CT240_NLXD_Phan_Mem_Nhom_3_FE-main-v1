@@ -62,30 +62,13 @@ export const useAuthStore = defineStore('auth', {
             }
         },
 
-        // ĐĂNG KÝ - HÀM MỚI ĐỂ FIX LỖI "authStore.register is not a function"
         async register(registrationData) {
             this.loading = true
             this.error = null
 
             try {
-                const response = await userApi.register(registrationData) // Gọi API register
-
-                // Sau đăng ký thành công, có thể tự động login hoặc redirect đến login
-                this.token = response.token || response.data?.token
-                if (this.token) {
-                    this.isAuthenticated = true
-                    localStorage.setItem('auth_token', this.token)
-                }
-
-                this.user = response.user || response.data?.user || null
-                if (this.user) {
-                    localStorage.setItem('auth_user', JSON.stringify(this.user))
-                }
-
-                // Redirect sau đăng ký (thường về login hoặc dashboard nếu auto-login)
-                router.push('/login') // Hoặc '/' nếu BE trả token và muốn auto-login
-
-                console.log('Register response:', response)
+                const response = await userApi.register(registrationData)
+                router.push('/login')
                 return response
             } catch (err) {
                 this.error = err.response?.data?.message || 'Đăng ký thất bại. Vui lòng thử lại.'

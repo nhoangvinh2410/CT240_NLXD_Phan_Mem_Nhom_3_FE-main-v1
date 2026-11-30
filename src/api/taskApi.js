@@ -3,7 +3,8 @@ import api from './index'
 export const taskApi = {
     getAll: () => api.get('/tasks'),
     getByProject: (projectId) => api.get('/tasks', { params: { projectId } }),
-    getPage: (page = 0, size = 20, projectId, status) => api.get('/tasks/page', { params: { page, size, projectId, status } }),
+    getPage: (page = 0, size = 10, projectId, status, sortBy, sortOrder) =>
+        api.get('/tasks/page', { params: { page, size, projectId, status, sortBy, sortOrder } }),
     getById: (id) => api.get(`/tasks/${id}`),
     create: (data) => api.post('/tasks', data),
     update: (id, data) => api.put(`/tasks/${id}`, data),

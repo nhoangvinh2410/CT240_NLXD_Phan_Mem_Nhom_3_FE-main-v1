@@ -1,11 +1,17 @@
 <template>
     <v-container>
-        <v-data-table
+        <component
+            :is="isAdmin ? 'v-data-table-server' : 'v-data-table'"
             :headers="headers"
             :items="displayTasks"
+            v-model:page="currentPage"
+            v-model:items-per-page="pageSize"
+            :items-per-page-options="[10, 25, 50, 100]"
             :loading="loading"
             class="elevation-1"
             :no-data-text="activeTab === 'assigned' ? 'Bạn chưa được giao công việc nào' : 'Không có công việc nào'"
+            v-bind="isAdmin ? { itemsLength: taskStore.totalElements } : {}"
+            @update:options="handleTableOptions"
         >
             <template v-slot:top>
                 <v-toolbar flat>
@@ -163,7 +169,7 @@
                     <v-icon size="small" color="error" @click="deleteItem(item)">mdi-delete</v-icon>
                 </template>
             </template>
-        </v-data-table>
+        </component>
     </v-container>
 </template>
 
@@ -225,6 +231,9 @@ const headers = [
 ]
 
 const activeTab = ref('all')
+const currentPage = ref(1)
+const pageSize = ref(10)
+const sortBy = ref([])
 
 const editedIndex = ref(-1)
 const defaultItem = { id: '', title: '', description: '', projectId: '', assigneeId: '', priority: 'MEDIUM', status: 'TO_DO', deadline: null }
@@ -259,6 +268,49 @@ const displayTasks = computed(() => {
     }
     return currentTasks;
 })
+
+const handleTableOptions = async ({ page, itemsPerPage, sortBy: optionsSort }) => {
+    currentPage.value = page
+    pageSize.value = itemsPerPage
+    sortBy.value = optionsSort || []
+    if (isAdmin.value) {
+        await taskStore.fetchPage(
+            page - 1,
+            itemsPerPage,
+            undefined,
+            undefined,
+            sortBy.value[0]?.key,
+            sortBy.value[0]?.order
+        )
+    }
+}
+
+const refreshTasks = async () => {
+    if (!isAdmin.value) {
+        await taskStore.fetchAll()
+        return
+    }
+
+    let result = await taskStore.fetchPage(
+        currentPage.value - 1,
+        pageSize.value,
+        undefined,
+        undefined,
+        sortBy.value[0]?.key,
+        sortBy.value[0]?.order
+    )
+    if (result.totalPages > 0 && currentPage.value > result.totalPages) {
+        currentPage.value = result.totalPages
+        await taskStore.fetchPage(
+            currentPage.value - 1,
+            pageSize.value,
+            undefined,
+            undefined,
+            sortBy.value[0]?.key,
+            sortBy.value[0]?.order
+        )
+    }
+}
 
 // Computed: Lọc danh sách user chỉ hiển thị những người thuộc Project đã chọn
 const projectUsers = computed(() => {
@@ -356,6 +408,7 @@ const handleUpdateStatus = async (item, newStatus) => {
     if (realItem.status === newStatus) return
     try {
         await taskStore.updateStatus(realItem.id, newStatus, '')
+        await refreshTasks()
         Swal.fire({ title: 'Thành công', text: 'Cập nhật trạng thái thành công!', icon: 'success', timer: 2000, showConfirmButton: false })
     } catch (err) {
         const msg = err.response?.status === 403 
@@ -393,6 +446,7 @@ async function deleteItemConfirm() {
 
     try {
         await taskStore.delete(editedItem.value.id)
+        await refreshTasks()
         closeDelete()
         Swal.fire({ title: 'Đã xóa!', text: 'Xóa công việc thành công!', icon: 'success', timer: 2000, showConfirmButton: false })
     } catch (error) {
@@ -439,6 +493,7 @@ async function save() {
 
     // 2. Format Data
     if (editedIndex.value === -1) delete payload.id
+    payload.status = editedItem.value.status
     payload.description = payload.description || null // Gửi null thay vì rỗng để tránh lỗi 400 Validation
     payload.assigneeId = payload.assigneeId || null
     payload.deadline = payload.deadline ? (payload.deadline.length === 16 ? payload.deadline + ':00' : payload.deadline) : null
@@ -466,6 +521,7 @@ async function save() {
         } else {
             await taskStore.create(payload)
         }
+        await refreshTasks()
         close()
         Swal.fire({ title: 'Thành công!', text: isCreate ? 'Thêm công việc thành công!' : 'Cập nhật công việc thành công!', icon: 'success', timer: 2000, showConfirmButton: false })
     } catch (error) {
@@ -487,7 +543,7 @@ async function save() {
 onMounted(async () => {
     // Sử dụng Promise.all và catch lỗi riêng lẻ để trang không bị crash nếu một API lỗi
     await Promise.all([
-        taskStore.fetchAll().catch(err => console.error("Lỗi tải tasks:", err)),
+        (isAdmin.value ? Promise.resolve() : taskStore.fetchAll()).catch(err => console.error("Lỗi tải tasks:", err)),
         projectStore.fetchAllSystem().catch(err => console.error("Lỗi tải projects:", err)),
         userStore.fetchAll().catch(err => console.error("Lỗi tải users (Backend 500):", err))
     ]);

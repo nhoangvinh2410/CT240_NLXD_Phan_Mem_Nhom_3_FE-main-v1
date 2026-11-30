@@ -6,6 +6,14 @@ import * as directives from 'vuetify/directives'
 export default createVuetify({
     components,
     directives,
+    defaults: {
+        VDataTable: {
+            itemsPerPageOptions: [10, 25, 50, 100],
+        },
+        VDataTableServer: {
+            itemsPerPageOptions: [10, 25, 50, 100],
+        },
+    },
     theme: {
         defaultTheme: 'light',
         themes: {
