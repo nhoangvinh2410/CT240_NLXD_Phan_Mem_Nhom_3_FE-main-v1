@@ -43,36 +43,12 @@
           <v-divider v-if="index < notifications.length - 1" inset></v-divider>
         </template>
       </v-list>
-
-      <v-divider></v-divider>
-      <div class="d-flex flex-wrap align-center justify-space-between pa-4 ga-3">
-        <span class="text-caption text-medium-emphasis">Tổng {{ store.totalElements }} thông báo</span>
-        <div class="d-flex align-center ga-3">
-          <v-select
-            v-model="pageSize"
-            :items="[10, 20, 50]"
-            label="Số dòng/trang"
-            density="compact"
-            variant="outlined"
-            hide-details
-            style="max-width: 140px"
-            @update:model-value="changePageSize"
-          />
-          <v-pagination
-            v-model="currentPage"
-            :length="Math.max(store.totalPages, 1)"
-            :total-visible="5"
-            density="comfortable"
-            @update:model-value="loadPage"
-          />
-        </div>
-      </div>
     </v-card>
   </v-container>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useNotificationStore } from '@/stores/notification'
 import { storeToRefs } from 'pinia'
 
@@ -94,23 +70,9 @@ const getUserId = () => {
 
 const userId = getUserId();
 
-const currentPage = ref(1)
-const pageSize = ref(20)
-
-const loadPage = async (page = currentPage.value) => {
-  currentPage.value = page
-  if (userId) await store.fetchPage(userId, page - 1, pageSize.value)
-}
-
-const changePageSize = async (size) => {
-  pageSize.value = size
-  currentPage.value = 1
-  await loadPage(1)
-}
-
 onMounted(() => {
   if (userId) {
-    loadPage(1)
+    store.fetchAll(userId);
   } else {
     console.error("Không tìm thấy UserId trong localStorage");
   }

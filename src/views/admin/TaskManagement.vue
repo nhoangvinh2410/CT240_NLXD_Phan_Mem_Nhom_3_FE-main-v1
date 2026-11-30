@@ -164,6 +164,12 @@
                 </template>
             </template>
         </v-data-table>
+        <TaskEditModal
+            v-model="editModalVisible"
+            :task-id="selectedEditTaskId"
+            :task="selectedEditTask"
+            @updated="taskStore.fetchAll()"
+        />
     </v-container>
 </template>
 
@@ -176,6 +182,11 @@ import { useUserStore } from '@/stores/user'
 import { projectApi } from '@/api/projectApi'
 import { useAuthStore } from '@/stores/auth'
 import Swal from 'sweetalert2'
+import TaskEditModal from '@/components/TaskEditModal.vue'
+
+const editModalVisible = ref(false)
+const selectedEditTaskId = ref('')
+const selectedEditTask = ref(null)
 
 const taskStore = useTaskStore()
 // SỬA: Dùng allSystemTasks để hiển thị tất cả công việc trong hệ thống
@@ -372,9 +383,9 @@ function onProjectChange() {
 
 function editItem(item) {
     const realItem = item.raw || item
-    editedIndex.value = tasks.value.findIndex(t => t.id === realItem.id)
-    editedItem.value = Object.assign({}, realItem)
-    dialog.value = true
+    selectedEditTaskId.value = realItem.id
+    selectedEditTask.value = realItem
+    editModalVisible.value = true
 }
 
 function deleteItem(item) {
