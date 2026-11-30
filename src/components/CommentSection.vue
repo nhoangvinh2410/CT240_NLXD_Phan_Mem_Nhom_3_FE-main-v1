@@ -10,7 +10,8 @@ import ProtectedFile from './ProtectedFile.vue';
 // THÔNG TIN CHUNG & LOCAL STORAGE
 // ==========================================
 const props = defineProps({
-  taskId: { type: String, required: true }
+  taskId: { type: String, required: true },
+  canModerate: { type: Boolean, default: false }
 });
 
 const authStore = useAuthStore();
@@ -177,7 +178,7 @@ const filteredComments = computed(() => {
   let result = comments.value;
 
   if (currentFilter.value === 'mine') {
-    result = result.filter(c => c.userId === currentUserId.value);
+    result = result.filter(c => (c.authorId || c.userId) === currentUserId.value);
   } else if (currentFilter.value === 'mentions') {
     result = result.filter(c => c.content.includes('@'));
   } else if (currentFilter.value === 'files') {
@@ -188,7 +189,7 @@ const filteredComments = computed(() => {
     const query = searchQuery.value.toLowerCase();
     result = result.filter(c => 
       c.content.toLowerCase().includes(query) || 
-      (c.userName && c.userName.toLowerCase().includes(query))
+      ((c.authorName || c.userName) && (c.authorName || c.userName).toLowerCase().includes(query))
     );
   }
 
@@ -226,7 +227,7 @@ const getReplies = (parentId) => {
 const handleReply = (comment) => {
   // Lưu ID cha
   replyingToId.value = comment.id;
-  replyingToName.value = comment.userId === currentUserId.value ? 'Bạn' : (comment.userName || 'Người dùng');
+  replyingToName.value = (comment.authorId || comment.userId) === currentUserId.value ? 'Bạn' : (comment.authorName || comment.userName || 'Người dùng');
 
   // Cuộn xuống ô nhập liệu
   const editorElement = document.getElementById('comment-editor');
@@ -409,16 +410,17 @@ const deleteComment = async (commentId) => {
     
     <div class="comment-wrapper d-flex gap-4">
       <v-avatar color="grey-lighten-1" size="40" class="mt-1">
-        <v-icon v-if="comment.userId === currentUserId" color="white" size="24">mdi-account</v-icon>
-        <span v-else class="text-white font-weight-medium">{{ comment.userName?.charAt(0).toUpperCase() || 'U' }}</span>
+        <v-img v-if="comment.authorAvatar" :src="comment.authorAvatar" cover></v-img>
+        <v-icon v-else-if="(comment.authorId || comment.userId) === currentUserId" color="white" size="24">mdi-account</v-icon>
+        <span v-else class="text-white font-weight-medium">{{ (comment.authorName || comment.userName)?.charAt(0).toUpperCase() || 'U' }}</span>
       </v-avatar>
 
       <div class="flex-grow-1">
         <div class="d-flex align-center flex-wrap mb-2 gap-2">
           <span class="font-weight-bold text-body-2 text-grey-darken-4">
-            {{ comment.userId === currentUserId ? 'Bạn' : (comment.userName || 'Người dùng') }}
+            {{ (comment.authorId || comment.userId) === currentUserId ? 'Bạn' : (comment.authorName || comment.userName || 'Người dùng') }}
           </span>
-          <v-chip v-if="comment.userId !== currentUserId" size="x-small" color="blue-grey-darken-3" variant="flat" class="px-2">Thành viên</v-chip>
+          <v-chip v-if="(comment.authorId || comment.userId) !== currentUserId" size="x-small" color="blue-grey-darken-3" variant="flat" class="px-2">Thành viên</v-chip>
           <span class="text-caption text-grey-darken-1">• {{ formatTimeAgo(comment.createdAt) }}</span>
         </div>
 
@@ -430,9 +432,10 @@ const deleteComment = async (commentId) => {
           </div>
         </div>
         <div v-else>
-          <p class="mb-2 text-grey-darken-4 text-body-2 text-pre-wrap"><span v-html="comment.content"></span></p>
+          <p v-if="comment.isDeleted" class="mb-2 text-grey text-body-2 font-italic">Bình luận đã bị xóa</p>
+          <p v-else class="mb-2 text-grey-darken-4 text-body-2 text-pre-wrap"><span v-html="comment.content"></span></p>
           
-          <div v-if="comment.attachmentUrls?.length > 0" class="pa-3 border rounded bg-grey-lighten-5 mb-2">
+          <div v-if="!comment.isDeleted && comment.attachmentUrls?.length > 0" class="pa-3 border rounded bg-grey-lighten-5 mb-2">
             <div v-for="(url, idx) in comment.attachmentUrls" :key="idx" class="d-flex align-center justify-space-between mb-1">
               <span class="text-caption text-truncate" style="max-width: 250px;">{{ getFileNameFromUrl(url) }}</span>
               <ProtectedFile :url="'http://localhost:8080' + url" />
@@ -440,10 +443,18 @@ const deleteComment = async (commentId) => {
           </div>
 
           <div class="action-buttons d-flex gap-4">
-            <button class="action-btn" @click="handleReply(comment)"><v-icon size="14">mdi-reply</v-icon> Trả lời</button>
-            <template v-if="comment.userId === currentUserId">
-              <button class="action-btn" @click="startEdit(comment)">Sửa</button>
-              <button class="action-btn" @click="deleteComment(comment.id)">Xóa</button>
+            <button v-if="!comment.isDeleted" class="action-btn" @click="handleReply(comment)"><v-icon size="14">mdi-reply</v-icon> Trả lời</button>
+            <template v-if="!comment.isDeleted">
+              <button
+                v-if="(comment.authorId || comment.userId) === currentUserId"
+                class="action-btn"
+                @click="startEdit(comment)"
+              >Sửa</button>
+              <button
+                v-if="(comment.authorId || comment.userId) === currentUserId || props.canModerate"
+                class="action-btn"
+                @click="deleteComment(comment.id)"
+              >Xóa</button>
             </template>
           </div>
         </div>
@@ -453,21 +464,25 @@ const deleteComment = async (commentId) => {
     <div v-if="getReplies(comment.id).length > 0" class="replies-container">
       <div v-for="reply in getReplies(comment.id)" :key="reply.id" class="reply-item d-flex gap-3 mt-4">
         <v-avatar color="blue-grey-lighten-5" size="32">
-          <span class="text-caption font-weight-bold">{{ reply.userName?.charAt(0).toUpperCase() }}</span>
+          <span class="text-caption font-weight-bold">{{ (reply.authorName || reply.userName)?.charAt(0).toUpperCase() || 'U' }}</span>
         </v-avatar>
         <div class="flex-grow-1">
          <div class="d-flex align-center gap-2 mb-1">
-            <span class="font-weight-bold text-caption">{{ reply.userId === currentUserId ? 'Bạn' : reply.userName }}</span>
+            <span class="font-weight-bold text-caption">{{ (reply.authorId || reply.userId) === currentUserId ? 'Bạn' : (reply.authorName || reply.userName || 'Người dùng') }}</span>
             <span class="text-caption text-grey">{{ formatTimeAgo(reply.createdAt) }}</span>
           </div>
           
-          <div v-html="reply.content" class="text-body-2 text-grey-darken-4"></div>
+          <div v-if="reply.isDeleted" class="text-body-2 text-grey font-italic">Bình luận đã bị xóa</div>
+          <div v-else v-html="reply.content" class="text-body-2 text-grey-darken-4"></div>
           
-          <div v-if="reply.attachmentUrls?.length > 0" class="pa-3 border rounded bg-grey-lighten-5 mb-2 mt-2">
+          <div v-if="!reply.isDeleted && reply.attachmentUrls?.length > 0" class="pa-3 border rounded bg-grey-lighten-5 mb-2 mt-2">
             <div v-for="(url, idx) in reply.attachmentUrls" :key="idx" class="d-flex align-center justify-space-between mb-1">
               <span class="text-caption text-truncate" style="max-width: 250px;">{{ getFileNameFromUrl(url) }}</span>
               <ProtectedFile :url="'http://localhost:8080' + url" />
             </div>
+          </div>
+          <div v-if="!reply.isDeleted && ((reply.authorId || reply.userId) === currentUserId || props.canModerate)" class="action-buttons d-flex gap-4 mt-1">
+            <button class="action-btn" @click="deleteComment(reply.id)">Xóa</button>
           </div>
           </div>
       </div>
